@@ -1,7 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
-#include "TW_win32.h"
+#include "TWAPI_win32.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -646,21 +646,28 @@ void TWAPI_Win32_DestroyWindow(TWAPI_Window* window)
     window->nativeHandle = NULL;
     window->shouldClose = 1;
 }
+
+static void TWAPI_Win32_ResetInput(TWAPI_Window* window)
+{
+    if (!window)
+        return;
+
+    memset(window->keysPressed, 0, sizeof(window->keysPressed));
+    memset(window->keysReleased, 0, sizeof(window->keysReleased));
+
+    memset(window->mousePressed, 0, sizeof(window->mousePressed));
+    memset(window->mouseReleased, 0, sizeof(window->mouseReleased));
+}
+
 /* ---------------------------------------------------------
    Process pending Windows messages
    --------------------------------------------------------- */
 
 void TWAPI_Win32_PollEvents(void)
 {
-    TWAPI_Window* window = TWAPI_Win32_ActiveWindow;
     MSG message;
 
-    if (window) {
-        memset(window->keysPressed, 0, sizeof(window->keysPressed));
-        memset(window->keysReleased, 0, sizeof(window->keysReleased));
-        memset(window->mousePressed, 0, sizeof(window->mousePressed));
-        memset(window->mouseReleased, 0, sizeof(window->mouseReleased));
-    }
+    TWAPI_Win32_ResetInput(TWAPI_Win32_ActiveWindow);
 
     while (PeekMessageA(&message, NULL, 0, 0, PM_REMOVE)) {
         if (message.message == WM_QUIT)

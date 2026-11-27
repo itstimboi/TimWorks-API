@@ -1,5 +1,5 @@
-#ifndef TW_WINDOW_H
-#define TW_WINDOW_H
+#ifndef TWAPI_WINDOW_H
+#define TWAPI_WINDOW_H
 
 #ifdef __cplusplus
 extern "C" {

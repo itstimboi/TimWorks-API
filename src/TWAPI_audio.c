@@ -1,5 +1,5 @@
 
-#include <TWAPI/TW_audio.h>
+#include <TWAPI/TWAPI_audio.h>
 
 #include <stdlib.h>
 #include <string.h>

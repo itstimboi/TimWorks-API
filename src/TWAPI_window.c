@@ -1,7 +1,7 @@
 
-#include <TW_window_internal.h>
-#include <TW_platform_detect.h>
-#include <TW_win32.h>
+#include <TWAPI_window_internal.h>
+#include <TWAPI_platform_detect.h>
+#include <TWAPI_win32.h>
 
 #include <stdlib.h>
 #include <string.h>
@@ -187,7 +187,7 @@ int TWAPI_IsMouseReleased(
 }
 
 
-#include "TWAPI/TW_framebuffer.h"
+#include "TWAPI/TWAPI_framebuffer.h"
 
 /* Keep this function with the other public window API functions. */
 int TWAPI_Present(

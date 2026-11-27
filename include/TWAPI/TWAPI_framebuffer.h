@@ -1,8 +1,8 @@
-#ifndef TW_FRAMEBUFFER_H
-#define TW_FRAMEBUFFER_H
+#ifndef TWAPI_FRAMEBUFFER_H
+#define TWAPI_FRAMEBUFFER_H
 
 #include <stdint.h>
-#include "TW_window.h"
+#include "TWAPI_window.h"
 
 #ifdef __cplusplus
 extern "C" {

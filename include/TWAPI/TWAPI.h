@@ -5,11 +5,11 @@
 extern "C" {
 #endif
 
-#include "TW_audio.h"
-#include "TW_framebuffer.h"
-#include "TW_mutex.h"
-#include "TW_platform.h"
-#include "TW_window.h"
+#include "TWAPI_audio.h"
+#include "TWAPI_framebuffer.h"
+#include "TWAPI_mutex.h"
+#include "TWAPI_platform.h"
+#include "TWAPI_window.h"
 
 int TWAPI_Init( void );
 void TWAPI_ShutDown( void );

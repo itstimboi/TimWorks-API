@@ -1,9 +1,9 @@
 #include <stdlib.h>
 
-#include "TW_mutex_internal.h"
+#include "TWAPI_mutex_internal.h"
 
 #if defined(_WIN32)
-#include "TW_mutex_win32.h"
+#include "TWAPI_mutex_win32.h"
 #endif
 
 TWAPI_Mutex* TWAPI_Mutex_CreateMutex(void)

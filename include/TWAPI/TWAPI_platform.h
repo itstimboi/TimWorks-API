@@ -1,6 +1,5 @@
-
-#ifndef TW_PLATFORM_H
-#define TW_PLATFORM_H
+#ifndef TWAPI_PLATFORM_H
+#define TWAPI_PLATFORM_H
 
 #ifdef __cplusplus
 extern "C" {

@@ -1,7 +1,7 @@
-#ifndef TW_WIN32_H
-#define TW_WIN32_H
+#ifndef TWAPI_WIN32_H
+#define TWAPI_WIN32_H
 
-#include "TW_window_internal.h"
+#include "TWAPI_window_internal.h"
 
 #ifdef _WIN32
 
@@ -25,7 +25,7 @@ int TWAPI_Win32_WindowShouldClose(
     const TWAPI_Window* window
 );
 
-#include "TWAPI/TW_framebuffer.h"
+#include "TWAPI/TWAPI_framebuffer.h"
 
 int TWAPI_Win32_Present(
     const TWAPI_Window* window,

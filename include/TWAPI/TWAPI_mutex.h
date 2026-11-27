@@ -1,6 +1,5 @@
-
-#ifndef TW_MUTEX_H
-#define TW_MUTEX_H
+#ifndef TWAPI_MUTEX_H
+#define TWAPI_MUTEX_H
 
 #ifdef __cplusplus
 extern "C" {

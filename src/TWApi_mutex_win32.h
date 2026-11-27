@@ -1,5 +1,5 @@
-#ifndef TW_MUTEX_WIN32_H
-#define TW_MUTEX_WIN32_H
+#ifndef TWAPI_MUTEX_WIN32_H
+#define TWAPI_MUTEX_WIN32_H
 
 #ifdef __cplusplus
 extern "C" {

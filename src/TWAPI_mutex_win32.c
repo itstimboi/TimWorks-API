@@ -3,7 +3,7 @@
 
 #include <stdlib.h>
 
-#include "TW_mutex_win32.h"
+#include "TWAPI_mutex_win32.h"
 
 struct TWAPI_Win32_Mutex
 {

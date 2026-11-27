@@ -1,5 +1,5 @@
-#ifndef TW_PLATFORM_DETECT_H
-#define TW_PLATFORM_DETECT_H
+#ifndef TWAPI_PLATFORM_DETECT_H
+#define TWAPI_PLATFORM_DETECT_H
 
 #ifdef __cplusplus
 extern "C" {

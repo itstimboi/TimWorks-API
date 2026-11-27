@@ -1,4 +1,4 @@
-#include <TWAPI/TW_framebuffer.h>
+#include <TWAPI/TWAPI_framebuffer.h>
 
 #include <stdlib.h>
 #include <limits.h>

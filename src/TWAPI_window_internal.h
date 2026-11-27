@@ -1,7 +1,7 @@
-#ifndef TW_WINDOW_INTERNAL_H
-#define TW_WINDOW_INTERNAL_H
+#ifndef TWAPI_WINDOW_INTERNAL_H
+#define TWAPI_WINDOW_INTERNAL_H
 
-#include "TWAPI/TW_window.h"
+#include "TWAPI/TWAPI_window.h"
 
 #define TWAPI_WINDOW_TITLE_MAX 255
 #define TWAPI_INPUT_KEY_COUNT 512

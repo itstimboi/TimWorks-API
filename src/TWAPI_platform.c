@@ -1,5 +1,5 @@
-#include <TWAPI/TW_platform.h>
-#include <TW_platform_detect.h>
+#include <TWAPI/TWAPI_platform.h>
+#include <TWAPI_platform_detect.h>
 
 const char* TWAPI_GetPlatform( void )
 {

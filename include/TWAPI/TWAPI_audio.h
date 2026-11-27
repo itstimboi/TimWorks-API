@@ -1,6 +1,6 @@
 
-#ifndef TW_AUDIO_H
-#define TW_AUDIO_H
+#ifndef TWAPI_AUDIO_H
+#define TWAPI_AUDIO_H
 
 #include <stddef.h>
 

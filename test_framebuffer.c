@@ -9,7 +9,7 @@ int main(void)
     // Checks if TimWorks API couldn't initialize.
     if (!TWAPI_Init())
     {
-        fprintf(stderr, "Failed to initialize the TimWorks API.\n");
+        fprintf(  "Failed to initialize the TimWorks API.\n");
         return -1;
     }
 

@@ -2,6 +2,7 @@
 #include <windows.h>
 
 #include "TWAPI_win32.h"
+#include "TWAPI/TWAPI_debug.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -238,9 +239,9 @@ static int TWAPI_Win32_ChoosePixelFormatMSAA(
                     &formatsFound) &&
                 formatsFound > 0)
             {
-                fprintf(
-                    stderr,
-                    "[TimAPI GL] Selected pixel format with %d sample(s).\n",
+                TWAPI_Debug_PrintEL(
+                     
+                    "[TWAPI GL] Selected pixel format with %d sample(s).\n",
                     samples);
                 break;
             }
@@ -633,10 +634,12 @@ void* TWAPI_Win32_CreateWindow(
 
 void TWAPI_Win32_DestroyWindow(TWAPI_Window* window)
 {
-    HWND hwnd = (HWND)window->nativeHandle;
-    
+    HWND hwnd;
+
     if (!window)
         return;
+
+    hwnd = (HWND)window->nativeHandle;
 
     TWAPI_Win32_DestroyPresentBuffer(window);
 
@@ -750,7 +753,7 @@ static void TWAPI_Win32_KeyDown(TWAPI_Window* window, WPARAM key)
 
     window->keysDown[code] = 1;
 
-    printf(
+    TWAPI_Debug_PrintEL(
         "[KEY DOWN] Window: %p | Key: %d\n",
         (void*)window,
         code
@@ -770,11 +773,12 @@ static void TWAPI_Win32_KeyUp(TWAPI_Window* window, WPARAM key)
 
     window->keysDown[code] = 0;
 
-    printf(
-    "[KEY UP] Window: %p | Key: %d\n",
-    (void*)window,
-    code
-);
+    TWAPI_Debug_PrintEL(
+        "[KEY UP] Window: %p | Key: %d | State: %d\n",
+        (void*)window,
+        code,
+        window->keysDown[code]
+    );
 }
 
 static void TWAPI_Win32_MouseDown(
@@ -1095,19 +1099,19 @@ int TWAPI_Win32_MakeOpenGLCurrent(TWAPI_Window* window)
 
     if (!window)
     {
-        fprintf(stderr, "[TimAPI GL] Window is NULL.\n");
+        TWAPI_Debug_PrintEL(  "[TWAPI GL] Window is NULL.\n");
         return 0;
     }
 
     if (!window->nativeHandle)
     {
-        fprintf(stderr, "[TimAPI GL] Native window handle is NULL.\n");
+        TWAPI_Debug_PrintEL(  "[TWAPI GL] Native window handle is NULL.\n");
         return 0;
     }
 
     if (!window->nativeContext)
     {
-        fprintf(stderr, "[TimAPI GL] OpenGL context is NULL.\n");
+        TWAPI_Debug_PrintEL(  "[TWAPI GL] OpenGL context is NULL.\n");
         return 0;
     }
 
@@ -1118,8 +1122,8 @@ int TWAPI_Win32_MakeOpenGLCurrent(TWAPI_Window* window)
 
     if (!dc)
     {
-        fprintf(stderr,
-                "[TimAPI GL] GetDC failed. Error=%lu\n",
+        TWAPI_Debug_PrintEL( 
+                "[TWAPI GL] GetDC failed. Error=%lu\n",
                 (unsigned long)GetLastError());
         return 0;
     }
@@ -1128,8 +1132,8 @@ int TWAPI_Win32_MakeOpenGLCurrent(TWAPI_Window* window)
 
     if (pixelFormat == 0)
     {
-        fprintf(stderr,
-                "[TimAPI GL] Window has no pixel format. Error=%lu\n",
+        TWAPI_Debug_PrintEL( 
+                "[TWAPI GL] Window has no pixel format. Error=%lu\n",
                 (unsigned long)GetLastError());
 
         ReleaseDC(hwnd, dc);
@@ -1146,9 +1150,9 @@ int TWAPI_Win32_MakeOpenGLCurrent(TWAPI_Window* window)
     {
         DWORD error = GetLastError();
 
-        fprintf(stderr,
-                "[TimAPI GL] wglMakeCurrent failed. Error=%lu\n"
-                "[TimAPI GL] HDC=%p HGLRC=%p PixelFormat=%d\n",
+        TWAPI_Debug_PrintEL( 
+                "[TWAPI GL] wglMakeCurrent failed. Error=%lu\n"
+                "[TWAPI GL] HDC=%p HGLRC=%p PixelFormat=%d\n",
                 (unsigned long)error,
                 (void*)dc,
                 (void*)context,
@@ -1160,7 +1164,7 @@ int TWAPI_Win32_MakeOpenGLCurrent(TWAPI_Window* window)
 
     ReleaseDC(hwnd, dc);
 
-    fprintf(stderr, "[TimAPI GL] Context made current successfully.\n");
+    TWAPI_Debug_PrintEL(  "[TWAPI GL] Context made current successfully.\n");
     return 1;
 }
 
@@ -1329,8 +1333,8 @@ int TWAPI_Win32_CreateOpenGLContextEx(
 
     if (!pixelFormat)
     {
-        fprintf(stderr,
-            "[TimAPI GL] ERROR: Could not choose a pixel format.\n");
+        TWAPI_Debug_PrintEL( 
+            "[TWAPI GL] ERROR: Could not choose a pixel format.\n");
 
         ReleaseDC(hwnd, dc);
         return 0;
@@ -1340,8 +1344,8 @@ int TWAPI_Win32_CreateOpenGLContextEx(
     {
         if (!SetPixelFormat(dc, pixelFormat, &pfd))
         {
-            fprintf(stderr,
-                "[TimAPI GL] ERROR: SetPixelFormat failed.\n");
+            TWAPI_Debug_PrintEL( 
+                "[TWAPI GL] ERROR: SetPixelFormat failed.\n");
 
             ReleaseDC(hwnd, dc);
             return 0;
@@ -1381,15 +1385,15 @@ int TWAPI_Win32_CreateOpenGLContextEx(
         int format;
         HGLRC context;
 
-        fprintf(stderr, "[TimAPI GL] Creating legacy context...\n");
+        TWAPI_Debug_PrintEL(  "[TWAPI GL] Creating legacy context...\n");
 
         format = GetPixelFormat(dc);
-        fprintf(stderr, "[TimAPI GL] Pixel format: %d\n", format);
+        TWAPI_Debug_PrintEL(  "[TWAPI GL] Pixel format: %d\n", format);
 
         if (format == 0)
         {
-            fprintf(stderr,
-                    "[TimAPI GL] ERROR: No pixel format is set.\n");
+            TWAPI_Debug_PrintEL( 
+                    "[TWAPI GL] ERROR: No pixel format is set.\n");
             ReleaseDC(hwnd, dc);
             return 0;
         }
@@ -1398,8 +1402,8 @@ int TWAPI_Win32_CreateOpenGLContextEx(
 
         if (!context)
         {
-            fprintf(stderr,
-                    "[TimAPI GL] wglCreateContext failed. "
+            TWAPI_Debug_PrintEL( 
+                    "[TWAPI GL] wglCreateContext failed. "
                     "GetLastError=%lu\n",
                     (unsigned long)GetLastError());
 
@@ -1409,8 +1413,8 @@ int TWAPI_Win32_CreateOpenGLContextEx(
 
         if (!wglMakeCurrent(dc, context))
         {
-            fprintf(stderr,
-                    "[TimAPI GL] wglMakeCurrent failed. "
+            TWAPI_Debug_PrintEL( 
+                    "[TWAPI GL] wglMakeCurrent failed. "
                     "GetLastError=%lu\n",
                     (unsigned long)GetLastError());
 
@@ -1419,7 +1423,7 @@ int TWAPI_Win32_CreateOpenGLContextEx(
             return 0;
         }
 
-        fprintf(stderr, "[TimAPI GL] Context created successfully.\n");
+        TWAPI_Debug_PrintEL(  "[TWAPI GL] Context created successfully.\n");
 
         window->nativeContext = (void*)context;
 

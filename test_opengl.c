@@ -6,7 +6,7 @@
 #include <glad/gl10.h>
 
 /*
-    TimAPI OpenGL 1.1 Resize Test
+    TWAPI OpenGL 1.1 Resize Test
 
     Tests:
     - Window creation
@@ -25,7 +25,7 @@ static GLADapiproc gladGetProcAddress(const char* name)
 int main(void)
 {
     printf("====================================\n");
-    printf(" TimAPI OpenGL Resize Test\n");
+    printf(" TWAPI OpenGL Resize Test\n");
     printf("====================================\n");
 
     /* Create the window. */
@@ -34,7 +34,7 @@ int main(void)
     //     100,
     //     960,
     //     600,
-    //     "TimAPI - OpenGL Resize Test"
+    //     "TWAPI - OpenGL Resize Test"
     // );
 
     TWAPI_WindowConfig windowConfig = {
@@ -42,7 +42,7 @@ int main(void)
         0,      /* y */
         800,    /* width, ignored for fullscreen */
         600,    /* height, ignored for fullscreen */
-        "TimAPI OpenGL Test",
+        "TWAPI OpenGL Test",
         0,      /* resizable */
         0       /* fullscreen */
     };
@@ -57,7 +57,7 @@ int main(void)
 
     TWAPI_SetVSync(window, 1);
 
-    printf("[TimAPI] Window created.\n");
+    printf("[TWAPI] Window created.\n");
 
     /* Request a legacy OpenGL 1.1 context. */
     TWAPI_OpenGLContextConfig config;
@@ -70,7 +70,7 @@ int main(void)
 
     if (!TWAPI_CreateOpenGLContextEx(window, &config))
     {
-        fprintf(stderr, "ERROR: Could not create OpenGL context.\n");
+        fprintf(  "ERROR: Could not create OpenGL context.\n");
         TWAPI_DestroyWindow(window);
         return EXIT_FAILURE;
     }
@@ -80,7 +80,7 @@ int main(void)
     /* Load the GLAD OpenGL functions. */
     if (!gladLoadGL(gladGetProcAddress))
     {
-        fprintf(stderr, "ERROR: GLAD failed to load OpenGL.\n");
+        fprintf(  "ERROR: GLAD failed to load OpenGL.\n");
         TWAPI_DestroyOpenGLContext(window);
         TWAPI_DestroyWindow(window);
         return EXIT_FAILURE;
@@ -217,18 +217,18 @@ int main(void)
         /* Present the rendered frame. */
         if (!TWAPI_SwapOpenGLBuffers(window))
         {
-            fprintf(stderr,
+            fprintf( 
                 "WARNING: OpenGL buffer swap failed.\n");
             break;
         }
     }
 
-    printf("\n[TimAPI] Shutting down...\n");
+    printf("\n[TWAPI] Shutting down...\n");
 
     TWAPI_DestroyOpenGLContext(window);
     TWAPI_DestroyWindow(window);
 
-    printf("[TimAPI] Cleanup complete.\n");
+    printf("[TWAPI] Cleanup complete.\n");
 
     return EXIT_SUCCESS;
 }

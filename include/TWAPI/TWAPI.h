@@ -6,6 +6,8 @@ extern "C" {
 #endif
 
 #include "TWAPI_audio.h"
+#include "TWAPI_debug.h"
+#include "TWAPI_dsp.h"
 #include "TWAPI_framebuffer.h"
 #include "TWAPI_mutex.h"
 #include "TWAPI_platform.h"

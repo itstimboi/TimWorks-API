@@ -1,4 +1,3 @@
-
 #include <TWAPI/TWAPI_audio.h>
 
 #include <stdlib.h>
@@ -23,13 +22,29 @@
    Internal audio object
    --------------------------------------------------------- */
 
+typedef struct TWAPI_DSPDataSource
+{
+    ma_data_source_base base; /* Must remain the first member. */
+    ma_data_source* child;
+    TWAPI_DSPState* state;
+    TWAPI_DSPChain* chain; /* Borrowed from the owning TWAPI_Audio. */
+    ma_format format;
+    ma_uint32 channels;
+    ma_uint32 sampleRate;
+    ma_channel channelMap[MA_MAX_CHANNELS];
+    int initialized;
+} TWAPI_DSPDataSource;
+
 struct TWAPI_Audio
 {
     ma_sound sound;
     ma_decoder decoder;
+    TWAPI_DSPDataSource dspSource;
+    TWAPI_DSPState* dspState;
 
     int initialized;
     int decoderInitialized;
+    int dspSourceInitialized;
     int paused;
 
     ma_uint64 pausedFrame;
@@ -44,15 +59,17 @@ struct TWAPI_Audio
     int spatialEnabled;
     int spatialPositionInitialized;
 
-    TWAPI_Vector3 targetPosition;
-    TWAPI_Vector3 currentPosition;
-    TWAPI_Vector3 velocity;
+    TWOM_Vector3 targetPosition;
+    TWOM_Vector3 currentPosition;
+    TWOM_Vector3 velocity;
 
     float minDistance;
     float maxDistance;
     float dopplerFactor;
 
     struct TWAPI_Audio* next;
+
+    TWAPI_DSPChain* dspChain;
 };
 
 
@@ -65,102 +82,229 @@ static int g_audioInitialized = 0;
 
 static TWAPI_Audio* g_audioList = NULL;
 
-static TWAPI_Vector3 g_listenerPosition =
+static TWOM_Vector3 g_listenerPosition =
     { 0.0f, 0.0f, 0.0f };
 
-static TWAPI_Vector3 g_listenerForward =
+static TWOM_Vector3 g_listenerForward =
     { 0.0f, 0.0f, -1.0f };
 
-static TWAPI_Vector3 g_listenerUp =
+static TWOM_Vector3 g_listenerUp =
     { 0.0f, 1.0f, 0.0f };
 
 
 /* ---------------------------------------------------------
-   Vector helpers
+   DSP data-source adapter
+
+   Decoders produce floating-point PCM. This adapter runs the
+   per-sound DSP chain before miniaudio mixes the sound.
    --------------------------------------------------------- */
 
-static float tw_clamp(
-    float value,
-    float minimum,
-    float maximum)
+static ma_result tw_dsp_source_on_read(
+    ma_data_source* dataSource,
+    void* framesOut,
+    ma_uint64 frameCount,
+    ma_uint64* framesRead)
 {
-    if (value < minimum)
-        return minimum;
+    TWAPI_DSPDataSource* source;
+    ma_result result;
+    ma_uint64 totalRead;
+    ma_uint64 chunkRead;
+    ma_uint64 maxChunk;
 
-    if (value > maximum)
-        return maximum;
+    source = (TWAPI_DSPDataSource*)dataSource;
+    if (framesRead != NULL)
+        *framesRead = 0;
 
-    return value;
+    if (source == NULL || source->child == NULL)
+        return MA_INVALID_ARGS;
+
+    /* A NULL output buffer is a data-source seek/skip operation. */
+    if (framesOut == NULL)
+        return ma_data_source_read_pcm_frames(
+            source->child, NULL, frameCount, framesRead);
+
+    if (source->format != ma_format_f32 || source->channels == 0 ||
+        source->sampleRate == 0 || source->state == NULL)
+    {
+        return ma_data_source_read_pcm_frames(
+            source->child, framesOut, frameCount, framesRead);
+    }
+
+    totalRead = 0;
+    maxChunk = (ma_uint64)0xFFFFFFFFUL;
+
+    while (totalRead < frameCount)
+    {
+        chunkRead = 0;
+        if (frameCount - totalRead > maxChunk)
+            chunkRead = maxChunk;
+        else
+            chunkRead = frameCount - totalRead;
+
+        result = ma_data_source_read_pcm_frames(
+            source->child,
+            (float*)framesOut + (size_t)totalRead * source->channels,
+            chunkRead,
+            &chunkRead);
+
+        if (chunkRead > 0)
+        {
+            if (source->chain != NULL)
+            {
+                TWAPI_ProcessDSP(
+                    source->state,
+                    source->chain,
+                    (float*)framesOut + (size_t)totalRead * source->channels,
+                    (unsigned int)chunkRead,
+                    (unsigned int)source->channels,
+                    (unsigned int)source->sampleRate);
+            }
+            totalRead += chunkRead;
+        }
+
+        if (result != MA_SUCCESS || chunkRead == 0)
+        {
+            if (framesRead != NULL)
+                *framesRead = totalRead;
+            return result;
+        }
+    }
+
+    if (framesRead != NULL)
+        *framesRead = totalRead;
+    return MA_SUCCESS;
 }
 
-static float tw_dot(
-    TWAPI_Vector3 a,
-    TWAPI_Vector3 b)
+static ma_result tw_dsp_source_on_seek(
+    ma_data_source* dataSource,
+    ma_uint64 frameIndex)
 {
-    return a.x * b.x +
-           a.y * b.y +
-           a.z * b.z;
+    TWAPI_DSPDataSource* source;
+    source = (TWAPI_DSPDataSource*)dataSource;
+    if (source == NULL || source->child == NULL)
+        return MA_INVALID_ARGS;
+    TWAPI_ResetDSPState(source->state);
+    return ma_data_source_seek_to_pcm_frame(source->child, frameIndex);
 }
 
-static TWAPI_Vector3 tw_sub(
-    TWAPI_Vector3 a,
-    TWAPI_Vector3 b)
+static ma_result tw_dsp_source_on_get_data_format(
+    ma_data_source* dataSource,
+    ma_format* format,
+    ma_uint32* channels,
+    ma_uint32* sampleRate,
+    ma_channel* channelMap,
+    size_t channelMapCap)
 {
-    TWAPI_Vector3 result;
-
-    result.x = a.x - b.x;
-    result.y = a.y - b.y;
-    result.z = a.z - b.z;
-
-    return result;
+    TWAPI_DSPDataSource* source;
+    source = (TWAPI_DSPDataSource*)dataSource;
+    if (source == NULL || source->child == NULL)
+        return MA_INVALID_ARGS;
+    return ma_data_source_get_data_format(
+        source->child, format, channels, sampleRate,
+        channelMap, channelMapCap);
 }
 
-static TWAPI_Vector3 tw_scale(
-    TWAPI_Vector3 v,
-    float scale)
+static ma_result tw_dsp_source_on_get_cursor(
+    ma_data_source* dataSource,
+    ma_uint64* cursor)
 {
-    TWAPI_Vector3 result;
-
-    result.x = v.x * scale;
-    result.y = v.y * scale;
-    result.z = v.z * scale;
-
-    return result;
+    TWAPI_DSPDataSource* source;
+    source = (TWAPI_DSPDataSource*)dataSource;
+    if (source == NULL || source->child == NULL)
+        return MA_INVALID_ARGS;
+    return ma_data_source_get_cursor_in_pcm_frames(source->child, cursor);
 }
 
-static TWAPI_Vector3 tw_add(
-    TWAPI_Vector3 a,
-    TWAPI_Vector3 b)
+static ma_result tw_dsp_source_on_get_length(
+    ma_data_source* dataSource,
+    ma_uint64* length)
 {
-    TWAPI_Vector3 result;
-
-    result.x = a.x + b.x;
-    result.y = a.y + b.y;
-    result.z = a.z + b.z;
-
-    return result;
+    TWAPI_DSPDataSource* source;
+    source = (TWAPI_DSPDataSource*)dataSource;
+    if (source == NULL || source->child == NULL)
+        return MA_INVALID_ARGS;
+    return ma_data_source_get_length_in_pcm_frames(source->child, length);
 }
 
-static float tw_length(TWAPI_Vector3 v)
+static ma_result tw_dsp_source_on_set_looping(
+    ma_data_source* dataSource,
+    ma_bool32 looping)
+{
+    TWAPI_DSPDataSource* source;
+    source = (TWAPI_DSPDataSource*)dataSource;
+    if (source == NULL || source->child == NULL)
+        return MA_INVALID_ARGS;
+    return ma_data_source_set_looping(source->child, looping);
+}
+
+static const ma_data_source_vtable g_twapiDSPDataSourceVTable =
+{
+    tw_dsp_source_on_read,
+    tw_dsp_source_on_seek,
+    tw_dsp_source_on_get_data_format,
+    tw_dsp_source_on_get_cursor,
+    tw_dsp_source_on_get_length,
+    tw_dsp_source_on_set_looping,
+    0
+};
+
+static ma_result tw_init_dsp_source(TWAPI_Audio* audio)
+{
+    ma_data_source_config config;
+    ma_result result;
+
+    if (audio == NULL || !audio->decoderInitialized ||
+        audio->dspState == NULL)
+        return MA_INVALID_ARGS;
+
+    memset(&audio->dspSource, 0, sizeof(audio->dspSource));
+    audio->dspSource.child = (ma_data_source*)&audio->decoder;
+    audio->dspSource.state = audio->dspState;
+    audio->dspSource.chain = audio->dspChain;
+
+    result = ma_data_source_get_data_format(
+        audio->dspSource.child,
+        &audio->dspSource.format,
+        &audio->dspSource.channels,
+        &audio->dspSource.sampleRate,
+        audio->dspSource.channelMap,
+        MA_MAX_CHANNELS);
+    if (result != MA_SUCCESS)
+        return result;
+
+    config = ma_data_source_config_init();
+    config.vtable = &g_twapiDSPDataSourceVTable;
+    result = ma_data_source_init(&config, &audio->dspSource.base);
+    if (result != MA_SUCCESS)
+        return result;
+
+    audio->dspSource.initialized = 1;
+    audio->dspSourceInitialized = 1;
+    return MA_SUCCESS;
+}
+
+
+
+/* static float tw_length(TWAPI_Vector3 v)
 {
     return (float)sqrt((double)tw_dot(v, v));
-}
+}*/
 
-static int tw_normalize(TWAPI_Vector3* v)
+static int tw_normalize(TWOM_Vector3* v)
 {
     float length;
 
-    length = tw_length(*v);
+    length = TWOM_Vector3Length(*v);
 
     if (length < 0.00001f)
         return 0;
 
-    *v = tw_scale(*v, 1.0f / length);
+    *v = TWOM_Vector3Scale(*v, 1.0f / length);
 
     return 1;
 }
 
-static TWAPI_Vector3 tw_lerp(
+/*static TWAPI_Vector3 tw_lerp(
     TWAPI_Vector3 a,
     TWAPI_Vector3 b,
     float amount)
@@ -169,7 +313,7 @@ static TWAPI_Vector3 tw_lerp(
         a,
         tw_scale(tw_sub(b, a), amount)
     );
-}
+} */
 
 
 /* ---------------------------------------------------------
@@ -216,6 +360,13 @@ static TWAPI_Audio* tw_allocate_audio(void)
 
     if (!audio)
         return NULL;
+
+    audio->dspState = TWAPI_CreateDSPState();
+    if (audio->dspState == NULL)
+    {
+        free(audio);
+        return NULL;
+    }
 
     audio->volume = 1.0f;
     audio->pan = 0.0f;
@@ -378,6 +529,61 @@ void TWAPI_AudioShutdown(void)
 }
 
 
+TWAPI_DSPChain* TWAPI_GetAudioDSPChain(TWAPI_Audio* audio)
+{
+    if (!g_audioInitialized || audio == NULL)
+        return NULL;
+
+    return audio->dspChain;
+}
+
+int TWAPI_SetAudioDSPChain(TWAPI_Audio* audio, TWAPI_DSPChain* chain)
+{
+    float silence[MA_MAX_CHANNELS];
+
+    if (!g_audioInitialized || audio == NULL || !audio->initialized)
+        return 0;
+
+    audio->dspChain = chain;
+    audio->dspSource.chain = chain;
+
+    /*
+        Prime stateful effects on the calling thread. This allocates
+        their delay buffers before the real-time audio callback uses them.
+    */
+    if (chain != NULL && audio->dspSource.channels > 0 &&
+        audio->dspSource.channels <= MA_MAX_CHANNELS &&
+        audio->dspSource.sampleRate > 0)
+    {
+        memset(silence, 0, sizeof(silence));
+        if (!TWAPI_ProcessDSP(
+                audio->dspState,
+                chain,
+                silence,
+                1,
+                (unsigned int)audio->dspSource.channels,
+                (unsigned int)audio->dspSource.sampleRate))
+        {
+            audio->dspChain = NULL;
+            audio->dspSource.chain = NULL;
+            TWAPI_ResetDSPState(audio->dspState);
+            return 0;
+        }
+    }
+
+    TWAPI_ResetDSPState(audio->dspState);
+    return 1;
+}
+
+void TWAPI_DetachAudioDSPChain(TWAPI_Audio* audio)
+{
+    if (audio == NULL)
+        return;
+    audio->dspChain = NULL;
+    audio->dspSource.chain = NULL;
+    TWAPI_ResetDSPState(audio->dspState);
+}
+
 /* ---------------------------------------------------------
    Loading from files
    --------------------------------------------------------- */
@@ -385,45 +591,51 @@ void TWAPI_AudioShutdown(void)
 TWAPI_Audio* TWAPI_LoadAudio(const char* filename)
 {
     TWAPI_Audio* audio;
+    ma_decoder_config decoderConfig;
     ma_result result;
 
     if (!g_audioInitialized || !filename || !filename[0])
         return NULL;
 
     audio = tw_allocate_audio();
-
-    if (!audio)
+    if (audio == NULL)
         return NULL;
 
-    result = ma_sound_init_from_file(
-        &g_audioEngine,
-        filename,
-        MA_SOUND_FLAG_DECODE,
-        NULL,
-        NULL,
-        &audio->sound
-    );
+    decoderConfig = ma_decoder_config_init(ma_format_f32, 0, 0);
+    result = ma_decoder_init_file(filename, &decoderConfig, &audio->decoder);
+    if (result != MA_SUCCESS)
+    {
+        TWAPI_FreeDSPState(audio->dspState);
+        free(audio);
+        return NULL;
+    }
+    audio->decoderInitialized = 1;
+
+    result = tw_init_dsp_source(audio);
+    if (result == MA_SUCCESS)
+    {
+        result = ma_sound_init_from_data_source(
+            &g_audioEngine,
+            &audio->dspSource.base,
+            0,
+            NULL,
+            &audio->sound);
+    }
 
     if (result != MA_SUCCESS)
     {
+        if (audio->dspSourceInitialized)
+            ma_data_source_uninit(&audio->dspSource.base);
+        ma_decoder_uninit(&audio->decoder);
+        TWAPI_FreeDSPState(audio->dspState);
         free(audio);
         return NULL;
     }
 
     audio->initialized = 1;
-
-    /*
-        Ordinary sounds start in 2D mode.
-        TWAPI_SetAudioPosition enables spatialization.
-    */
-    ma_sound_set_spatialization_enabled(
-        &audio->sound,
-        MA_FALSE
-    );
-
+    ma_sound_set_spatialization_enabled(&audio->sound, MA_FALSE);
     tw_apply_basic_properties(audio);
     tw_register_audio(audio);
-
     return audio;
 }
 
@@ -437,76 +649,68 @@ TWAPI_Audio* TWAPI_LoadAudioFromMemory(
     size_t size)
 {
     TWAPI_Audio* audio;
+    ma_decoder_config decoderConfig;
     ma_result result;
 
-    if (!g_audioInitialized || !bytes || size == 0)
+    if (!g_audioInitialized || bytes == NULL || size == 0)
         return NULL;
 
     audio = tw_allocate_audio();
-
-    if (!audio)
+    if (audio == NULL)
         return NULL;
 
     audio->ownedData = (unsigned char*)malloc(size);
-
-    if (!audio->ownedData)
+    if (audio->ownedData == NULL)
     {
+        TWAPI_FreeDSPState(audio->dspState);
         free(audio);
         return NULL;
     }
 
-    memcpy(
-        audio->ownedData,
-        bytes,
-        size
-    );
-
+    memcpy(audio->ownedData, bytes, size);
     audio->ownedDataSize = size;
 
+    decoderConfig = ma_decoder_config_init(ma_format_f32, 0, 0);
     result = ma_decoder_init_memory(
         audio->ownedData,
         audio->ownedDataSize,
-        NULL,
-        &audio->decoder
-    );
-
+        &decoderConfig,
+        &audio->decoder);
     if (result != MA_SUCCESS)
     {
         free(audio->ownedData);
+        TWAPI_FreeDSPState(audio->dspState);
         free(audio);
         return NULL;
     }
-
     audio->decoderInitialized = 1;
 
-    result = ma_sound_init_from_data_source(
-        &g_audioEngine,
-        &audio->decoder,
-        0,
-        NULL,
-        &audio->sound
-    );
+    result = tw_init_dsp_source(audio);
+    if (result == MA_SUCCESS)
+    {
+        result = ma_sound_init_from_data_source(
+            &g_audioEngine,
+            &audio->dspSource.base,
+            0,
+            NULL,
+            &audio->sound);
+    }
 
     if (result != MA_SUCCESS)
     {
+        if (audio->dspSourceInitialized)
+            ma_data_source_uninit(&audio->dspSource.base);
         ma_decoder_uninit(&audio->decoder);
-
         free(audio->ownedData);
+        TWAPI_FreeDSPState(audio->dspState);
         free(audio);
-
         return NULL;
     }
 
     audio->initialized = 1;
-
-    ma_sound_set_spatialization_enabled(
-        &audio->sound,
-        MA_FALSE
-    );
-
+    ma_sound_set_spatialization_enabled(&audio->sound, MA_FALSE);
     tw_apply_basic_properties(audio);
     tw_register_audio(audio);
-
     return audio;
 }
 
@@ -730,12 +934,22 @@ void TWAPI_FreeAudio(TWAPI_Audio* audio)
         audio->initialized = 0;
     }
 
+    if (audio->dspSourceInitialized)
+    {
+        ma_data_source_uninit(&audio->dspSource.base);
+        audio->dspSourceInitialized = 0;
+    }
+
     if (audio->decoderInitialized)
     {
         ma_decoder_uninit(&audio->decoder);
-
         audio->decoderInitialized = 0;
     }
+
+    audio->dspChain = NULL;
+    audio->dspSource.chain = NULL;
+    TWAPI_FreeDSPState(audio->dspState);
+    audio->dspState = NULL;
 
     free(audio->ownedData);
 
@@ -765,6 +979,7 @@ int TWAPI_PlayAudio(TWAPI_Audio* audio)
 
     audio->paused = 0;
     audio->pausedFrame = 0;
+    TWAPI_ResetDSPState(audio->dspState);
 
     return ma_sound_start(&audio->sound) == MA_SUCCESS;
 }
@@ -783,6 +998,7 @@ void TWAPI_StopAudio(TWAPI_Audio* audio)
 
     audio->paused = 0;
     audio->pausedFrame = 0;
+    TWAPI_ResetDSPState(audio->dspState);
 }
 
 void TWAPI_PauseAudio(TWAPI_Audio* audio)
@@ -845,6 +1061,7 @@ int TWAPI_RewindAudio(TWAPI_Audio* audio)
 
     audio->paused = 0;
     audio->pausedFrame = 0;
+    TWAPI_ResetDSPState(audio->dspState);
 
     return ma_sound_seek_to_pcm_frame(
         &audio->sound,
@@ -878,7 +1095,7 @@ void TWAPI_SetAudioVolume(
     if (!audio || !audio->initialized)
         return;
 
-    audio->volume = tw_clamp(
+    audio->volume = TWOM_Clampf(
         volume,
         0.0f,
         1.0f
@@ -902,7 +1119,7 @@ void TWAPI_SetAudioPan(
     if (!audio || !audio->initialized)
         return;
 
-    audio->pan = tw_clamp(
+    audio->pan = TWOM_Clampf(
         pan,
         -1.0f,
         1.0f
@@ -925,9 +1142,9 @@ float TWAPI_GetAudioPan(const TWAPI_Audio* audio)
    --------------------------------------------------------- */
 
 void TWAPI_SetAudioListener(
-    TWAPI_Vector3 position,
-    TWAPI_Vector3 forward,
-    TWAPI_Vector3 up)
+    TWOM_Vector3 position,
+    TWOM_Vector3 forward,
+    TWOM_Vector3 up)
 {
     if (!g_audioInitialized)
         return;
@@ -938,9 +1155,9 @@ void TWAPI_SetAudioListener(
     /*
         Make up perpendicular to forward.
     */
-    up = tw_sub(
+    up = TWOM_Vector3Sub(
         up,
-        tw_scale(forward, tw_dot(up, forward))
+        TWOM_Vector3Scale(forward, TWOM_Vector3Dot(up, forward))
     );
 
     if (!tw_normalize(&up))
@@ -982,7 +1199,7 @@ void TWAPI_SetAudioListener(
 
 void TWAPI_SetAudioPosition(
     TWAPI_Audio* audio,
-    TWAPI_Vector3 position)
+    TWOM_Vector3 position)
 {
     if (!audio || !audio->initialized)
         return;
@@ -1027,7 +1244,7 @@ void TWAPI_SetAudioDistance(
 
 void TWAPI_SetAudioVelocity(
     TWAPI_Audio* audio,
-    TWAPI_Vector3 velocity)
+    TWOM_Vector3 velocity)
 {
     if (!audio || !audio->initialized)
         return;
@@ -1052,7 +1269,7 @@ void TWAPI_SetAudioDopplerFactor(
     if (!audio || !audio->initialized)
         return;
 
-    audio->dopplerFactor = tw_clamp(
+    audio->dopplerFactor = TWOM_Clampf(
         factor,
         0.0f,
         10.0f
@@ -1100,6 +1317,8 @@ void TWAPI_UpdateAudio(float deltaTime)
     if (!g_audioInitialized || deltaTime <= 0.0f)
         return;
 
+    TWAPI_UpdateDSP(deltaTime);
+
     /*
         Exponential smoothing:
         higher speed = faster response.
@@ -1113,7 +1332,7 @@ void TWAPI_UpdateAudio(float deltaTime)
         )
     );
 
-    blend = tw_clamp(
+    blend = TWOM_Clampf(
         blend,
         0.0f,
         1.0f
@@ -1130,7 +1349,7 @@ void TWAPI_UpdateAudio(float deltaTime)
             continue;
         }
 
-        audio->currentPosition = tw_lerp(
+        audio->currentPosition = TWOM_Vector3Lerp(
             audio->currentPosition,
             audio->targetPosition,
             blend
@@ -1153,44 +1372,51 @@ void TWAPI_UpdateAudio(float deltaTime)
 TWAPI_Audio* TWAPI_LoadAudioStream(const char* filename)
 {
     TWAPI_Audio* audio;
+    ma_decoder_config decoderConfig;
     ma_result result;
 
-    if (!g_audioInitialized || !filename || !filename[0])
+    if (!g_audioInitialized || filename == NULL || filename[0] == '\0')
         return NULL;
 
     audio = tw_allocate_audio();
-
-    if (!audio)
+    if (audio == NULL)
         return NULL;
 
-    /*
-        MA_SOUND_FLAG_STREAM tells miniaudio to stream the
-        file instead of loading the entire track into memory.
-    */
-    result = ma_sound_init_from_file(
-        &g_audioEngine,
-        filename,
-        MA_SOUND_FLAG_STREAM,
-        NULL,
-        NULL,
-        &audio->sound
-    );
+    /* ma_decoder reads the file on demand; no full-file decode is requested. */
+    decoderConfig = ma_decoder_config_init(ma_format_f32, 0, 0);
+    result = ma_decoder_init_file(filename, &decoderConfig, &audio->decoder);
+    if (result != MA_SUCCESS)
+    {
+        TWAPI_FreeDSPState(audio->dspState);
+        free(audio);
+        return NULL;
+    }
+    audio->decoderInitialized = 1;
+
+    result = tw_init_dsp_source(audio);
+    if (result == MA_SUCCESS)
+    {
+        result = ma_sound_init_from_data_source(
+            &g_audioEngine,
+            &audio->dspSource.base,
+            0,
+            NULL,
+            &audio->sound);
+    }
 
     if (result != MA_SUCCESS)
     {
+        if (audio->dspSourceInitialized)
+            ma_data_source_uninit(&audio->dspSource.base);
+        ma_decoder_uninit(&audio->decoder);
+        TWAPI_FreeDSPState(audio->dspState);
         free(audio);
         return NULL;
     }
 
     audio->initialized = 1;
-
-    ma_sound_set_spatialization_enabled(
-        &audio->sound,
-        MA_FALSE
-    );
-
+    ma_sound_set_spatialization_enabled(&audio->sound, MA_FALSE);
     tw_apply_basic_properties(audio);
     tw_register_audio(audio);
-
     return audio;
 }

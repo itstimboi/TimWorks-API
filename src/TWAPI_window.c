@@ -3,6 +3,8 @@
 #include <TWAPI_platform_detect.h>
 #include <TWAPI_win32.h>
 
+#include "TWAPI/TWAPI_debug.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -263,23 +265,23 @@ int TWAPI_CreateOpenGLContextEx(
 {
     int result = 0;
 
-    fprintf(stderr, "[TimAPI] CreateOpenGLContextEx called.\n");
+    TWAPI_Debug_PrintEL(  "[TWAPI] CreateOpenGLContextEx called.\n");
 
     if (!window || !config) {
-        fprintf(stderr, "[TimAPI] ERROR: window or config is NULL.\n");
+        TWAPI_Debug_PrintEL(  "[TWAPI] ERROR: window or config is NULL.\n");
         return 0;
     }
 
 #if defined(TWAPI_PLATFORM_WIN32)
-    fprintf(stderr, "[TimAPI] Calling Win32 backend.\n");
+    TWAPI_Debug_PrintEL(  "[TWAPI] Calling Win32 backend.\n");
     
     result = TWAPI_Win32_CreateOpenGLContextEx(
         window, config);
 
-    fprintf(stderr, "[TimAPI] Win32 backend returned %d.\n", result);
+    TWAPI_Debug_PrintEL(  "[TWAPI] Win32 backend returned %d.\n", result);
     return result;
 #else
-    fprintf(stderr, "[TimAPI] ERROR: Unsupported platform.\n");
+    TWAPI_Debug_PrintEL(  "[TWAPI] ERROR: Unsupported platform.\n");
     return 0;
 #endif
 }
@@ -424,8 +426,8 @@ int TWAPI_RecreateOpenGLWindow(
 
     if (vsync && !TWAPI_SetVSync(newWindow, 1))
     {
-        fprintf(stderr,
-            "[TimAPI] Warning: VSync could not be enabled.\n");
+        TWAPI_Debug_PrintEL( 
+            "[TWAPI] Warning: VSync could not be enabled.\n");
     }
 
     /*

@@ -7,7 +7,7 @@ int main(void)
     // Checks if TimWorks API couldn't initialize.
     if (!TWAPI_Init())
     {
-        fprintf(stderr, "Failed to initialize the TimWorks API.\n");
+        fprintf(  "Failed to initialize the TimWorks API.\n");
         return -1;
     }
 
@@ -22,7 +22,7 @@ int main(void)
     // Checks if either audio clips failed to load.
     if (!music || !effect)
     {
-        fprintf(stderr, "Failed to load audio files.\n");
+        fprintf(  "Failed to load audio files.\n");
         TWAPI_AudioShutdown();
         return 1;
     }

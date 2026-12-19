@@ -20,7 +20,7 @@ int main(void)
         0
     };
 
-    printf("TimAPI OpenGL lifecycle test\n");
+    printf("TWAPI OpenGL lifecycle test\n");
     printf("Iterations: %d\n\n", testCount);
 
     for (int i = 0; i < testCount; ++i)
@@ -30,18 +30,18 @@ int main(void)
 
         TWAPI_Window* window = TWAPI_CreateWindow(
             100, 100, 640, 400,
-            "TimAPI Lifecycle Test"
+            "TWAPI Lifecycle Test"
         );
 
         if (!window)
         {
-            fprintf(stderr, "FAIL: Window creation failed.\n");
+            fprintf(  "FAIL: Window creation failed.\n");
             return 1;
         }
 
         if (!TWAPI_CreateOpenGLContextEx(window, &config))
         {
-            fprintf(stderr,
+            fprintf( 
                     "FAIL: OpenGL context creation failed.\n");
 
             TWAPI_DestroyWindow(window);
@@ -50,7 +50,7 @@ int main(void)
 
         if (wglGetCurrentContext() == NULL)
         {
-            fprintf(stderr,
+            fprintf( 
                     "FAIL: No current OpenGL context.\n");
 
             TWAPI_DestroyOpenGLContext(window);
@@ -60,7 +60,7 @@ int main(void)
 
         if (!TWAPI_MakeOpenGLCurrent(window))
         {
-            fprintf(stderr,
+            fprintf( 
                     "FAIL: Could not make context current.\n");
 
             TWAPI_DestroyOpenGLContext(window);
@@ -70,7 +70,7 @@ int main(void)
 
         if (!gladLoadGL(gladGetProcAddress))
         {
-            fprintf(stderr,
+            fprintf( 
                     "FAIL: GLAD could not load OpenGL.\n");
 
             TWAPI_DestroyOpenGLContext(window);
@@ -88,7 +88,7 @@ int main(void)
 
         if (wglGetCurrentContext() != NULL)
         {
-            fprintf(stderr,
+            fprintf( 
                     "FAIL: Context is still current after "
                     "TWAPI_DestroyOpenGLContext().\n");
 

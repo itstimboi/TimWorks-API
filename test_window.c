@@ -10,7 +10,7 @@ int main(void)
     // Checks if TimWorks API couldn't initialize.
     if (!TWAPI_Init())
     {
-        fprintf(stderr, "Failed to initialize the TimWorks API.\n");
+        fprintf(  "Failed to initialize the TimWorks API.\n");
         return -1;
     }
 
@@ -32,7 +32,7 @@ int main(void)
     // This checks if the window creation failed.
     if (!window)
     {
-        fprintf(stderr, "Failed to create TimWorks API window.\n");
+        fprintf(  "Failed to create TimWorks API window.\n");
         return -1;
     }
 
@@ -52,7 +52,7 @@ int main(void)
 
     if (!TWAPI_CreateOpenGLContextEx(window, &config))
     {
-        fprintf(stderr, "ERROR: Could not create OpenGL context.\n");
+        fprintf(  "ERROR: Could not create OpenGL context.\n");
         TWAPI_DestroyWindow(window);
         return -1;
     } 

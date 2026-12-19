@@ -14,7 +14,7 @@ int main(void)
 {
     if (!TWAPI_AudioInit())
     {
-        fprintf(stderr, "Audio initialization failed.\n");
+        fprintf(  "Audio initialization failed.\n");
         return 1;
     }
 
@@ -23,7 +23,7 @@ int main(void)
 
     if (!sound)
     {
-        fprintf(stderr, "Could not load assets/effect.wav\n");
+        fprintf(  "Could not load assets/effect.wav\n");
         TWAPI_AudioShutdown();
         return 1;
     }
@@ -46,12 +46,12 @@ int main(void)
 
     if (!TWAPI_PlayAudio(sound))
     {
-        fprintf(stderr, "Playback failed.\n");
+        fprintf(  "Playback failed.\n");
         TWAPI_AudioShutdown();
         return 1;
     }
 
-    printf("TimAPI 3D Audio Test\n");
+    printf("TWAPI 3D Audio Test\n");
     printf("The sound circles the listener.\n");
     printf("Press Ctrl+C to quit.\n");
 

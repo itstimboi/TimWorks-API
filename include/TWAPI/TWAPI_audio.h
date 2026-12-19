@@ -1,25 +1,27 @@
-
 #ifndef TWAPI_AUDIO_H
 #define TWAPI_AUDIO_H
 
 #include <stddef.h>
+#include <TWOM/TWOM.h>
+
+#include "TWAPI/TWAPI_dsp.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+#ifndef TWAPI_AUDIO_TYPE_DEFINED
+#define TWAPI_AUDIO_TYPE_DEFINED
 typedef struct TWAPI_Audio TWAPI_Audio;
-
-typedef struct TWAPI_Vector3
-{
-    float x;
-    float y;
-    float z;
-} TWAPI_Vector3;
+#endif
 
 /* Engine lifetime */
 int TWAPI_AudioInit(void);
 void TWAPI_AudioShutdown(void);
+
+TWAPI_DSPChain* TWAPI_GetAudioDSPChain(TWAPI_Audio* audio);
+
+int TWAPI_SetAudioDSPChain(TWAPI_Audio* audio, TWAPI_DSPChain* chain);
 
 /* Loading audio */
 TWAPI_Audio* TWAPI_LoadAudio(const char* filename);
@@ -54,15 +56,15 @@ float TWAPI_GetAudioPan(const TWAPI_Audio* audio);
 
 /* 3D listener */
 void TWAPI_SetAudioListener(
-    TWAPI_Vector3 position,
-    TWAPI_Vector3 forward,
-    TWAPI_Vector3 up
+    TWOM_Vector3 position,
+    TWOM_Vector3 forward,
+    TWOM_Vector3 up
 );
 
 /* 3D sound source */
 void TWAPI_SetAudioPosition(
     TWAPI_Audio* audio,
-    TWAPI_Vector3 position
+    TWOM_Vector3 position
 );
 
 void TWAPI_SetAudioDistance(
@@ -73,7 +75,7 @@ void TWAPI_SetAudioDistance(
 
 void TWAPI_SetAudioVelocity(
     TWAPI_Audio* audio,
-    TWAPI_Vector3 velocity
+    TWOM_Vector3 velocity
 );
 
 void TWAPI_SetAudioDopplerFactor(
